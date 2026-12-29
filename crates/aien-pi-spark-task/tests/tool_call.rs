@@ -1,7 +1,7 @@
 //! Tool-call tasks (SPEC.md section 11) against the shared vectors.
 //!
 //! Reads the same files the C reference checker reads, byte for byte:
-//! `vectors/interplane-tool-request.json` (the INTERPLANE canonical request),
+//! `vectors/protocol-tool-request.json` (the protocol canonical request),
 //! `vectors/ok-tool-call-request.pst`, and every recorded session in
 //! `vectors/sessions/expected.txt` whose name contains `tool`. For each
 //! session the Rust reader must print the same verdict line as
@@ -20,9 +20,9 @@ use aien_pi_spark_task::{
     decode, payload_digest, Refusal, TaskBody, ToolCallHead, TYPE_TOOL_CALL_CHUNK,
 };
 
-/// The digest interplane-core printed for the carried request at
-/// aien-dev/interplane-mv 83df0f074b2c572473cd535c89f767df48933f4a.
-const INTERPLANE_DIGEST: &str =
+/// The digest protocol-core printed for the carried request at
+/// aien-dev/protocol-mv 83df0f074b2c572473cd535c89f767df48933f4a.
+const REQUEST_DIGEST: &str =
     "sha256:78dbef7ee689b20ad9ae530fd7fa8417fb671778667b27f910484156776990d6";
 
 fn vectors_dir() -> PathBuf {
@@ -34,13 +34,13 @@ fn read(name: &str) -> Vec<u8> {
 }
 
 #[test]
-fn the_head_names_the_carried_interplane_request() {
-    let canonical = read("interplane-tool-request.json");
+fn the_head_names_the_carried_protocol_request() {
+    let canonical = read("protocol-tool-request.json");
     let bytes = read("ok-tool-call-request.pst");
     let msg = decode(&bytes).expect("ok-tool-call-request.pst is accepted");
     let head = ToolCallHead::parse(msg.payload).expect("a 36-byte head");
-    assert_eq!(head.interplane_digest_string(), INTERPLANE_DIGEST);
-    assert_eq!(payload_digest(&canonical), head.interplane_digest);
+    assert_eq!(head.request_digest_string(), REQUEST_DIGEST);
+    assert_eq!(payload_digest(&canonical), head.request_digest);
     assert_eq!(head.canonical_len as usize, canonical.len());
 }
 
@@ -98,7 +98,7 @@ fn tool_session(b: &[u8]) -> (String, Vec<Vec<u8>>) {
 
 #[test]
 fn every_tool_session_matches_the_c_checker() {
-    let canonical = read("interplane-tool-request.json");
+    let canonical = read("protocol-tool-request.json");
     let list = String::from_utf8(read("sessions/expected.txt")).expect("utf-8");
     let mut checked = 0usize;
     let mut carried = 0usize;
@@ -116,10 +116,10 @@ fn every_tool_session_matches_the_c_checker() {
             failures.push(format!("{name}\n  expected: {want}\n  got:      {got}"));
         }
         for bytes in done {
-            // Carried unchanged: the joined chunks are the INTERPLANE bytes.
+            // Carried unchanged: the joined chunks are the protocol bytes.
             if bytes != canonical {
                 failures.push(format!(
-                    "{name}: joined bytes differ from the INTERPLANE request"
+                    "{name}: joined bytes differ from the protocol request"
                 ));
             }
             carried += 1;

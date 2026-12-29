@@ -17,7 +17,7 @@
  *   pst_verify --session FILE      check one recorded session (spec section 10)
  *   pst_verify --make-vectors DIR  write the vector files, DIR/expected.txt,
  *                                  DIR/sessions/ (the directory must exist) and
- *                                  DIR/interplane-tool-request.json, the INTERPLANE
+ *                                  DIR/protocol-tool-request.json, the model-runtime protocol
  *                                  canonical request the tool-call vectors carry
  *   pst_verify --session-fuzz SEED COUNT FILE...
  *                                  COUNT seeded reorderings, drops and duplications
@@ -165,7 +165,7 @@ static int all_zero(const uint8_t *p, size_t n) { while (n--) if (*p++) return 0
 #define T_REQUEST     1u
 #define T_TOOL_REQ    15u   /* tool_call_request (spec section 11) */
 #define T_TOOL_CHUNK  16u   /* tool_call_chunk */
-#define PST_TOOL_HEAD 36u   /* INTERPLANE digest (32) + canonical length (4) */
+#define PST_TOOL_HEAD 36u   /* model-runtime protocol digest (32) + canonical length (4) */
 #define PST_TOOL_MAX  102400u   /* 128 chunks of 800 bytes */
 
 enum {
@@ -682,11 +682,11 @@ static void emit_bad(const char *dir, const char *name, const pst_msg *m, int at
 }
 
 /* ---- tool-call vectors (spec section 11) ---------------------------------- */
-/* The one INTERPLANE canonical tool request the vectors carry: RFC 8785 bytes
- * written by interplane-core canonicalize() at aien-dev/interplane-mv commit
+/* The one model-runtime protocol canonical tool request the vectors carry: RFC 8785 bytes
+ * written by protocol-core canonicalize() at aien-dev/protocol-mv commit
  * 83df0f074b2c572473cd535c89f767df48933f4a, using
- * tools/interplane-request (1743 bytes, so three chunks: 800, 800, 143).
- * INTERPLANE digest:
+ * tools/protocol-request (1743 bytes, so three chunks: 800, 800, 143).
+ * model-runtime protocol digest:
  * sha256:78dbef7ee689b20ad9ae530fd7fa8417fb671778667b27f910484156776990d6 */
 static const char IPR_REQ[] =
     "{\"arguments\":{\"currency_hint\":\"\302\243\",\"fields\":[\"merchant\",\"date\",\"total"
@@ -732,7 +732,7 @@ static void set_payload(pst_msg *m, const uint8_t *p, size_t n) {
     sha_once(gen_payload, n, m->digest);
 }
 
-/* A tool-call head: the INTERPLANE digest, the canonical length, then `extra`
+/* A tool-call head: the model-runtime protocol digest, the canonical length, then `extra`
  * further bytes (only for refusal vectors). */
 static void set_tool_head(pst_msg *m, const uint8_t digest[32], uint32_t len, size_t extra) {
     uint8_t h[PST_TOOL_HEAD + 8];
@@ -744,13 +744,13 @@ static void set_tool_head(pst_msg *m, const uint8_t digest[32], uint32_t len, si
 
 static uint8_t ipr_digest[32];
 
-/* Computes the INTERPLANE digest of IPR_REQ and checks it against the pinned
- * value, so the embedded bytes cannot drift from what interplane-core wrote. */
+/* Computes the model-runtime protocol digest of IPR_REQ and checks it against the pinned
+ * value, so the embedded bytes cannot drift from what protocol-core wrote. */
 static int ipr_init(void) {
     char hx[65];
     sha_once(IPR_REQ, IPR_LEN, ipr_digest);
     hexw(hx, ipr_digest, 32);
-    if (strcmp(hx, IPR_DIGEST_HEX) != 0) { fprintf(stderr, "embedded INTERPLANE request digest drifted\n"); return -1; }
+    if (strcmp(hx, IPR_DIGEST_HEX) != 0) { fprintf(stderr, "embedded model-runtime protocol request digest drifted\n"); return -1; }
     return 0;
 }
 
@@ -935,7 +935,7 @@ static int make_sessions(const char *dir) {
     sess[sess_n++] = 0; sess[sess_n++] = 0;
     s_emit(dir, "bad-recording.pss", "refuse PST_BAD_RECORDING step=2");
 
-    /* tool-call tasks (spec section 11): one canonical INTERPLANE request in three chunks */
+    /* tool-call tasks (spec section 11): one canonical model-runtime protocol request in three chunks */
     {
         static uint8_t buf[IPR_LEN + 8];
         uint8_t dg[32];
@@ -1059,7 +1059,7 @@ static int make_vectors(const char *dir) {
     emit_bad(dir, "bad-digest.pst", &m, -1, 0, 0, "PST_DIGEST_MISMATCH");
 
     /* tool-call messages (spec section 11): the head, one chunk, and the head refusals */
-    emit_raw(dir, "interplane-tool-request.json", (const uint8_t *)IPR_REQ, IPR_LEN);
+    emit_raw(dir, "protocol-tool-request.json", (const uint8_t *)IPR_REQ, IPR_LEN);
     base(&m, T_TOOL_REQ, "");
     set_tool_head(&m, ipr_digest, (uint32_t)IPR_LEN, 0);
     emit_ok(dir, "ok-tool-call-request.pst", &m);

@@ -1,4 +1,4 @@
-> **RETIRED:** This repository is retired and preserved read-only as historical archive. Active development has moved to **omega-mv** ([Interplane](https://interplane.io/drakestapleton/omega-mv) | [GitHub](https://github.com/drakestapleton/omega-mv)), specifically `protocol/aien-protocols/`.
+> **RETIRED:** This repository is retired and preserved read-only as historical archive. Active development has moved to **omega-mv** ([GitHub](https://github.com/drakestapleton/omega-mv)), specifically `protocol/aien-protocols/`.
 
 # aien-protocols
 

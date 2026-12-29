@@ -52,7 +52,7 @@ The audit searched every clone under `/tmp/secrev` for `SourceGrant`,
 `EvaluationPlan`, `EvaluatorOutcome`, `EvaluationReceipt`, signed-receipt
 types, digest methods and protocol dependency references. In particular:
 
-- `interplane-mv`: its ledger grant/intent/ack digests and retained receipts
+- `protocol-mv`: its ledger grant/intent/ack digests and retained receipts
   use a separate format, not `aien-provenance::SourceGrant`.
 - `synapse`: repository capability grants and evidence attachments use its
   own formats, not these protocol digests.

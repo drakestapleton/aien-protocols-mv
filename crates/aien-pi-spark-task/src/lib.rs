@@ -12,7 +12,7 @@
 //! First cut (aien-protocols-mv#31): the header only. C6 (aien-protocols-mv#33)
 //! adds the tool-call body (SPEC.md section 11): the 36-byte head of a
 //! `tool_call_request` is checked in [`decode`], and [`TaskBody`] joins the
-//! `tool_call_chunk` payloads into the INTERPLANE canonical request and checks
+//! `tool_call_chunk` payloads into the protocol canonical request and checks
 //! its digest. The side of the sender and the other session rules (section 10)
 //! are not read here.
 #![forbid(unsafe_code)]
@@ -41,9 +41,9 @@ pub const TYPE_CANCELLED: u8 = 9;
 pub const TYPE_TOOL_CALL_REQUEST: u8 = 15;
 /// The `tool_call_chunk` type: the next piece of the canonical request.
 pub const TYPE_TOOL_CALL_CHUNK: u8 = 16;
-/// Bytes in a tool-call head: the INTERPLANE digest and the canonical length.
+/// Bytes in a tool-call head: the protocol digest and the canonical length.
 pub const TOOL_HEAD_LEN: usize = 36;
-/// Longest INTERPLANE canonical request one tool-call task can carry.
+/// Longest protocol canonical request one tool-call task can carry.
 pub const MAX_TOOL_REQUEST: u32 = 102_400;
 
 const O_MAGIC: usize = 0;
@@ -275,11 +275,11 @@ pub fn encode(h: &Header, payload: &[u8], out: &mut [u8]) -> Result<usize, Encod
 }
 
 /// The payload of a `tool_call_request` (SPEC.md section 11.2): the digest of
-/// the INTERPLANE canonical request and its length in bytes, and nothing else.
+/// the protocol canonical request and its length in bytes, and nothing else.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ToolCallHead {
-    /// SHA-256 of the canonical bytes; INTERPLANE writes it as `sha256:` + hex.
-    pub interplane_digest: [u8; 32],
+    /// SHA-256 of the canonical bytes; protocol writes it as `sha256:` + hex.
+    pub request_digest: [u8; 32],
     /// Length of the canonical bytes, 1 to [`MAX_TOOL_REQUEST`].
     pub canonical_len: u32,
 }
@@ -296,16 +296,16 @@ impl ToolCallHead {
             return Err(Refusal::BadToolHead);
         }
         Ok(ToolCallHead {
-            interplane_digest: arr(payload, 0),
+            request_digest: arr(payload, 0),
             canonical_len,
         })
     }
 
-    /// The digest as INTERPLANE prints it: `sha256:` and 64 lower-case hex digits.
-    pub fn interplane_digest_string(&self) -> String {
+    /// The digest as protocol prints it: `sha256:` and 64 lower-case hex digits.
+    pub fn request_digest_string(&self) -> String {
         let mut s = String::with_capacity(71);
         s.push_str("sha256:");
-        hex(&mut s, &self.interplane_digest);
+        hex(&mut s, &self.request_digest);
         s
     }
 }
@@ -349,14 +349,14 @@ impl ToolCall {
         if self.bytes.len() < self.head.canonical_len as usize {
             return Ok(false);
         }
-        if payload_digest(&self.bytes) != self.head.interplane_digest {
+        if payload_digest(&self.bytes) != self.head.request_digest {
             return Err(Refusal::ToolDigestMismatch);
         }
         self.verified = true;
         Ok(true)
     }
 
-    /// The INTERPLANE canonical request, exactly as sent, once every chunk is
+    /// The protocol canonical request, exactly as sent, once every chunk is
     /// in and the digest matched. `None` before that.
     pub fn canonical_bytes(&self) -> Option<&[u8]> {
         self.verified.then_some(&self.bytes[..])
@@ -368,7 +368,7 @@ impl ToolCall {
 pub enum TaskBody {
     /// Opened by `request`: an ordinary task. It never carries tool-call chunks.
     Chat,
-    /// Opened by `tool_call_request`: carries one INTERPLANE canonical request.
+    /// Opened by `tool_call_request`: carries one protocol canonical request.
     ToolCall(ToolCall),
 }
 

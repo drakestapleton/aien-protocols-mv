@@ -1,13 +1,13 @@
-//! Writes the INTERPLANE canonical tool request carried by the PST1 tool-call
+//! Writes the protocol canonical tool request carried by the PST1 tool-call
 //! vectors (specs/pi-spark-task/SPEC.md section 11) and prints its digest.
 //!
-//! The request is built as a JSON value, checked to parse as an INTERPLANE
-//! `tool_request` payload, and written as interplane-core's RFC 8785 canonical
+//! The request is built as a JSON value, checked to parse as an protocol
+//! `tool_request` payload, and written as protocol-core's RFC 8785 canonical
 //! bytes. It is longer than one PST1 payload (800 bytes) on purpose, so the
 //! vectors need three chunks.
 use std::process::ExitCode;
 
-use interplane_core::{canonicalize, digest_bytes, Payload};
+use protocol_core::{canonicalize, digest_bytes, Payload};
 use serde_json::{json, Value};
 
 fn request() -> Value {
@@ -43,12 +43,12 @@ fn request() -> Value {
 
 fn main() -> ExitCode {
     let Some(out) = std::env::args().nth(1) else {
-        eprintln!("usage: pst1-interplane-request OUT");
+        eprintln!("usage: pst1-protocol-request OUT");
         return ExitCode::from(2);
     };
     let v = request();
     if !matches!(Payload::from_value(&v), Ok(Payload::ToolRequest(_))) {
-        eprintln!("not an INTERPLANE tool_request");
+        eprintln!("not an protocol tool_request");
         return ExitCode::from(1);
     }
     let canon = canonicalize(&v);

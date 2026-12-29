@@ -66,9 +66,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "interplane-core"
+name = "protocol-core"
 version = "0.3.0"
-source = "git+https://github.com/aien-dev/interplane-mv?rev=83df0f074b2c572473cd535c89f767df48933f4a#83df0f074b2c572473cd535c89f767df48933f4a"
+source = "git+https://github.com/drakestapleton
 dependencies = [
  "regex",
  "serde",
@@ -105,10 +105,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "pst1-interplane-request"
+name = "pst1-protocol-request"
 version = "0.0.0"
 dependencies = [
- "interplane-core",
+ "protocol-core",
  "serde_json",
 ]
 

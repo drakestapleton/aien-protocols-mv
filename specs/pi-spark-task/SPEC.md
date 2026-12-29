@@ -11,7 +11,7 @@
 
 The Pi and the Spark need one agreed way to say "please do this task", "here is how it is going" and "here is the receipt". PST1 is that agreement: one bounded message that rides inside exactly one message of the existing reliable channel (M6-A), which rides inside the existing secure session (M6-B).
 
-PST1 is a control-plane application format. It is not a network stack, not a scheduler, not an authorization layer and not a replacement for INTERPLANE. No PST1 message grants a capability or a permission (section 9).
+PST1 is a control-plane application format. It is not a network stack, not a scheduler, not an authorization layer and not a replacement for model-runtime protocol. No PST1 message grants a capability or a permission (section 9).
 
 ## 2. Inventory of what already exists
 
@@ -25,7 +25,7 @@ PST1 is a control-plane application format. It is not a network stack, not a sch
 | Aien subject | Aienux `docs/adr/0018-aien-subject-state-object.md` | Yes, as a reference | The 32-byte agent id. No key material travels. |
 | `aien-event-protocol`, `aien-action-protocol` | this repository, `crates/` | No | JSON with unbounded text and free-form `serde_json::Value` payloads. They cannot meet a fixed size limit. |
 | TRN1 | this repository, `specs/execution-transcript/` | Pattern only | The house pattern for a byte format with a C reference checker and refusal codes. TRN1 is little-endian; PST1 is not (section 6). |
-| INTERPLANE core | `interplane` `rust/crates/interplane-core` | Its canonical request is carried unchanged, only for real tool calls (section 11) | It translates tool requests. It is not a scheduler, a link or an authority. |
+| model-runtime protocol core | `protocol` `rust/crates/protocol-core` | Its canonical request is carried unchanged, only for real tool calls (section 11) | It translates tool requests. It is not a scheduler, a link or an authority. |
 
 ## 3. Layering
 
@@ -110,8 +110,8 @@ The checks that need more than one message (`PST_WRONG_SIDE`, `PST_SUBJECT_MISMA
 | 12 | `receipt_reference` | Spark | The 32-byte digest of a receipt held on the Spark |
 | 13 | `cancel_request` | Pi | Empty |
 | 14 | `resume_request` | Pi | Empty |
-| 15 | `tool_call_request` | Pi | The 36-byte tool-call head: the INTERPLANE request digest and length (section 11) |
-| 16 | `tool_call_chunk` | Pi | The next piece of the INTERPLANE canonical request bytes (section 11) |
+| 15 | `tool_call_request` | Pi | The 36-byte tool-call head: the model-runtime protocol request digest and length (section 11) |
+| 16 | `tool_call_chunk` | Pi | The next piece of the model-runtime protocol canonical request bytes (section 11) |
 
 `ordinal` numbers the messages of one task from the sender's side, starting at 0 and rising by one. `text_chunk` messages of one task carry consecutive ordinals so a lost or repeated chunk is visible. The order rules between types are in section 10.
 
@@ -120,7 +120,7 @@ Status is derived from authoritative execution state on the Spark. A `completed`
 ## 6. Size and byte order
 
 1. One PST1 message (224 header bytes plus up to 800 payload bytes, so at most 1024) fits in one M6-A message (`CT_MAX_PAYLOAD`, 1024). A message that would be longer is refused with `PST_BAD_LENGTH`.
-2. A long text stream is split into numbered `text_chunk` messages. There is no reassembly of one PST1 message across several transport messages. The receiver joins chunks by ordinal, not by transport framing. The body of a tool-call task is the one other joined body: its INTERPLANE request travels in numbered `tool_call_chunk` messages (section 11), each still one complete PST1 message.
+2. A long text stream is split into numbered `text_chunk` messages. There is no reassembly of one PST1 message across several transport messages. The receiver joins chunks by ordinal, not by transport framing. The body of a tool-call task is the one other joined body: its model-runtime protocol request travels in numbered `tool_call_chunk` messages (section 11), each still one complete PST1 message.
 3. **Byte order is big-endian**, to match the M6-A and M6-B headers PST1 rides inside, so one implementation reads one convention on the whole link. TRN1 chose little-endian for a file format that never rides on this link. This choice is a recommendation made without a measurement; it is not final until C3 vectors and the aienos lane both accept it.
 
 ## 7. Refusal codes
@@ -221,15 +221,15 @@ A recorded session (`vectors/sessions/*.pss`) is the 4 bytes `PSS1`, then for ea
 
 ## 11. Tool-call tasks (C6)
 
-When the model asks to run a tool, the task carries the tool request in INTERPLANE's agreed form, byte for byte, so the Pi and the Spark hash the same bytes. Ordinary chat never uses this path. Tracking: aien-protocols-mv#33.
+When the model asks to run a tool, the task carries the tool request in model-runtime protocol's agreed form, byte for byte, so the Pi and the Spark hash the same bytes. Ordinary chat never uses this path. Tracking: aien-protocols-mv#33.
 
-Ground truth: aien-dev/interplane-mv at commit `83df0f074b2c572473cd535c89f767df48933f4a`. INTERPLANE's canonical form is RFC 8785 canonical JSON, and its digest is `sha256:` followed by the lower-case hex SHA-256 of those bytes (`rust/crates/interplane-core/src/jcs.rs`, `canonicalize` and `digest_bytes`). The carried value is one INTERPLANE `tool_request` payload (`kind` `tool_request`, `rust/crates/interplane-core/src/types.rs`), canonicalized by interplane-core.
+Ground truth: aien-dev/protocol-mv at commit `83df0f074b2c572473cd535c89f767df48933f4a`. model-runtime protocol's canonical form is RFC 8785 canonical JSON, and its digest is `sha256:` followed by the lower-case hex SHA-256 of those bytes (`rust/crates/protocol-core/src/jcs.rs`, `canonicalize` and `digest_bytes`). The carried value is one model-runtime protocol `tool_request` payload (`kind` `tool_request`, `rust/crates/protocol-core/src/types.rs`), canonicalized by protocol-core.
 
 ### 11.1 Which tasks are tool calls
 
 1. The message that opens a task fixes its kind for the life of the task. `request` (1) opens an ordinary task. `tool_call_request` (15) opens a tool-call task.
 2. Only a tool-call task carries `tool_call_chunk` (16) messages. A `tool_call_chunk` for a task opened by `request` is refused with `PST_NOT_TOOL_TASK`: an ordinary task never carries a tool-call payload.
-3. A tool call is never read out of an ordinary task's text. A receiver does not parse a `request` payload as INTERPLANE, even when it looks like JSON. A repeat of the opening message with the other opening type is `PST_IDEMPOTENCE_CONFLICT` (section 10.3, step 4).
+3. A tool call is never read out of an ordinary task's text. A receiver does not parse a `request` payload as model-runtime protocol, even when it looks like JSON. A repeat of the opening message with the other opening type is `PST_IDEMPOTENCE_CONFLICT` (section 10.3, step 4).
 
 ### 11.2 The head (`tool_call_request` payload)
 
@@ -237,27 +237,27 @@ The payload of a `tool_call_request` is exactly 36 bytes, and nothing else:
 
 | Offset | Size | Field | Allowed values |
 |---|---|---|---|
-| 0 | 32 | `interplane_digest` | SHA-256 of the INTERPLANE canonical request bytes: the 32 bytes whose lower-case hex is the part of its `sha256:` digest after the prefix |
+| 0 | 32 | `request_digest` | SHA-256 of the model-runtime protocol canonical request bytes: the 32 bytes whose lower-case hex is the part of its `sha256:` digest after the prefix |
 | 32 | 4 | `canonical_len` | u32, big-endian; 1 to 102400 |
 
-A head of any other length (an extra field, a missing length) or a `canonical_len` of 0 or above 102400 is refused with `PST_BAD_TOOL_HEAD` (section 4.1, step 13). 102400 is 128 chunks of 800 bytes; it is above INTERPLANE's 65536-byte argument limit (`spec/CORE.md`), leaving room for the rest of the request. A longer request cannot travel as one tool-call task. The header's `objective_id` must not be all zero, as for `request`.
+A head of any other length (an extra field, a missing length) or a `canonical_len` of 0 or above 102400 is refused with `PST_BAD_TOOL_HEAD` (section 4.1, step 13). 102400 is 128 chunks of 800 bytes; it is above model-runtime protocol's 65536-byte argument limit (`spec/CORE.md`), leaving room for the rest of the request. A longer request cannot travel as one tool-call task. The header's `objective_id` must not be all zero, as for `request`.
 
 ### 11.3 The chunks and the check
 
 1. The canonical bytes follow in `tool_call_chunk` messages from the Pi, Pi-side ordinals 1, 2, 3 and on (the head carries ordinal 0). Each chunk payload is the next piece of the canonical bytes, in order, with nothing added: every chunk is exactly 800 bytes except the last, which is exactly the bytes still missing. So one request always gives the same chunks. A chunk of any other size is refused with `PST_TOOL_CHUNK_SIZE`; this covers a short chunk and a last chunk with bytes past the end of the request.
 2. The chunks are sent even when the request is shorter than 800 bytes (then there is one chunk). The request bytes are never put into the head.
-3. When the joined bytes reach `canonical_len`, the receiver computes their SHA-256 and compares it with `interplane_digest`. A difference (a changed byte, a head naming another request) is refused with `PST_TOOL_DIGEST_MISMATCH`. Each chunk's own `payload_digest` (section 4) is checked first, as for any message; it covers that chunk only.
+3. When the joined bytes reach `canonical_len`, the receiver computes their SHA-256 and compares it with `request_digest`. A difference (a changed byte, a head naming another request) is refused with `PST_TOOL_DIGEST_MISMATCH`. Each chunk's own `payload_digest` (section 4) is checked first, as for any message; it covers that chunk only.
 4. While the bytes are not all in and checked, the task is COLLECTING. A Spark message other than `failed` or `cancelled` for a COLLECTING task is refused with `PST_TOOL_INCOMPLETE`: the Spark does not accept, queue or run a tool call it has not received in full. A truncated request (the Pi stops early) therefore never reaches `accepted`. The Spark may end a COLLECTING task with `failed` or `cancelled`.
 5. After the check passes, the task is REQUESTED and follows section 10.2 like any other. A further `tool_call_chunk` is refused with `PST_BAD_ORDER`.
-6. The checked bytes are handed to INTERPLANE unchanged. PST1 checks bytes, length and digest only; it does not parse JSON. Whether the bytes are a valid, canonical INTERPLANE request is decided by interplane-core on the Spark, not by PST1.
+6. The checked bytes are handed to model-runtime protocol unchanged. PST1 checks bytes, length and digest only; it does not parse JSON. Whether the bytes are a valid, canonical model-runtime protocol request is decided by protocol-core on the Spark, not by PST1.
 
 ### 11.4 No authority moves
 
-Carrying a tool request moves no permission. INTERPLANE core "executes nothing and authorizes nothing" (`rust/crates/interplane-core/src/lib.rs`, line 3), and neither does PST1 (section 9). Approval of the tool call stays with the existing Spark approval desk and with Aienux authority (the Aien subject on the Pi). A `tool_call_request`, its `effect_class` and its chunks are a claim about what the model asked for, never an approval.
+Carrying a tool request moves no permission. model-runtime protocol core "executes nothing and authorizes nothing" (`rust/crates/protocol-core/src/lib.rs`, line 3), and neither does PST1 (section 9). Approval of the tool call stays with the existing Spark approval desk and with Aienux authority (the Aien subject on the Pi). A `tool_call_request`, its `effect_class` and its chunks are a claim about what the model asked for, never an approval.
 
 ### 11.5 Vectors
 
-The carried request is `vectors/interplane-tool-request.json` (1743 bytes, digest `sha256:78dbef7ee689b20ad9ae530fd7fa8417fb671778667b27f910484156776990d6`), written by `tools/interplane-request` (interplane-core at the commit above) and embedded in `tools/pst_verify.c`, which refuses to generate vectors if the embedded bytes no longer have that digest.
+The carried request is `vectors/protocol-tool-request.json` (1743 bytes, digest `sha256:78dbef7ee689b20ad9ae530fd7fa8417fb671778667b27f910484156776990d6`), written by `tools/protocol-request` (protocol-core at the commit above) and embedded in `tools/pst_verify.c`, which refuses to generate vectors if the embedded bytes no longer have that digest.
 
 | Vector | Verdict |
 |---|---|
@@ -274,7 +274,7 @@ The carried request is `vectors/interplane-tool-request.json` (1743 bytes, diges
 | `sessions/bad-tool-truncated.pss` | `accepted` with the last chunk missing: `PST_TOOL_INCOMPLETE` |
 | `sessions/bad-tool-payload-in-chat-task.pss` | a chat task carries a tool-call chunk: `PST_NOT_TOOL_TASK` |
 
-The Rust reader (`crates/aien-pi-spark-task`, `tests/tool_call.rs`) reads the same files and must print the same verdict line for every tool session, and its joined bytes must equal `interplane-tool-request.json` byte for byte.
+The Rust reader (`crates/aien-pi-spark-task`, `tests/tool_call.rs`) reads the same files and must print the same verdict line for every tool session, and its joined bytes must equal `protocol-tool-request.json` byte for byte.
 
 ## 12. Open questions
 
@@ -285,5 +285,5 @@ These are stated plainly so the C3 vectors and the neighbouring lanes can settle
 3. The aienos lane (aienos-mv#398) must confirm it can carry 1024-byte messages end to end and agree the framing.
 4. Whether big-endian stays (section 6, item 3).
 5. Session rules for `waiting_for_approval`, `uncertain_after_disconnect`, `resume_snapshot` and `receipt_reference` (section 10). Until then a session refuses them with `PST_BAD_ORDER`.
-6. Whether a tool-call task should carry the full INTERPLANE envelope instead of the `tool_request` payload alone (section 11). The payload was chosen because the envelope's source and destination repeat facts the transport proves (section 3). To settle with aien-dev/interplane-mv#101 before merge.
+6. Whether a tool-call task should carry the full model-runtime protocol envelope instead of the `tool_request` payload alone (section 11). The payload was chosen because the envelope's source and destination repeat facts the transport proves (section 3). To settle with aien-dev/protocol-mv#101 before merge.
 7. Whether the 102400-byte tool-call limit (section 11.2) is right for real tool requests. Chosen without a measurement.
